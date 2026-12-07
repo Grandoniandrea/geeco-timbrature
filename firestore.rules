@@ -1,7 +1,7 @@
 rules_version = '2';
 // Regole di sicurezza di Geeco Timbrature.
 // - Titolare: chi entra per primo (documento meta/owner, creato una volta sola).
-// - Amministratori: documenti in admins/<uid>. Vedono e modificano tutto.
+// - Amministratori: documenti in admins/<uid>. Vedono e modificano tutto, ma solo il titolare aggiunge o toglie amministratori.
 // - Operatori: documenti in staff/<uid>. Vedono turni e cantieri, ma solo le proprie timbrature, richieste e scheda.
 // - Chi ha un account ma non è né amministratore né operatore non vede niente.
 service cloud.firestore {
@@ -25,9 +25,9 @@ service cloud.firestore {
     }
     match /admins/{u} {
       allow read: if isStaff() || self(u);
-      allow create, update: if isAdmin();
-      // Il titolare non si può togliere.
-      allow delete: if isAdmin() && !(exists(/databases/$(database)/documents/meta/owner) && get(/databases/$(database)/documents/meta/owner).data.uid == u);
+      // Solo il titolare aggiunge o toglie amministratori; il titolare non si può togliere.
+      allow create, update: if isOwner();
+      allow delete: if isOwner() && request.auth.uid != u;
     }
     match /staff/{u} {
       allow read: if isStaff() || self(u);

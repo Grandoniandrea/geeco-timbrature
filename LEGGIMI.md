@@ -57,6 +57,8 @@ In **Amministrazione → Accessi e amministratori**:
 - **dipendente**: premi **Crea accesso** sulla sua riga. Scrivi la sua email e una password iniziale, poi comunicagliele. Le sue timbrature e i suoi turni passano sul nuovo accesso.
 - **presidente o responsabile**: compila **Nuovo amministratore**. Spunta "Timbra anche lui" solo se deve comparire anche nei turni.
 - **Rendi amministratore / Togli amministratore**: cambia il ruolo di una persona che ha già un accesso.
+
+Aggiungere o togliere amministratori può farlo **solo il titolare**. Gli altri amministratori, per esempio il presidente o il responsabile, gestiscono dipendenti, turni e timbrature, ma non vedono questi comandi.
 - **Email per nuova password**: manda alla persona un link per scegliersi una password nuova. Lo stesso link si ottiene con **Password dimenticata?** nella schermata di accesso.
 
 Chi si crea un account da solo, senza che tu lo abiliti, non vede niente.

@@ -336,6 +336,8 @@ nav a{white-space:nowrap}
       <p class="sub" style="margin-bottom:12px">Ognuno entra con la sua email e la sua password. Crea l'accesso e comunica la password alla persona: se la vuole cambiare, alla schermata di accesso preme "Password dimenticata?" e riceve un'email. Gli amministratori vedono e modificano tutto.</p>
       <div class="list" id="accList"></div>
       <p class="toast" id="acctoast" role="status"></p>
+      <p class="sub" id="admOnlyOwner" hidden style="margin-top:14px">Aggiungere o togliere amministratori può farlo solo il titolare.</p>
+      <div id="admBox">
       <h3 style="margin:18px 0 8px;font-size:16px">Nuovo amministratore (es. presidente, responsabile)</h3>
       <form class="admf" id="admF">
         <label>Nome e cognome<input id="ad-name" required maxlength="60"></label>
@@ -344,6 +346,7 @@ nav a{white-space:nowrap}
         <label class="chk" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="ad-staff" style="width:auto;min-height:auto"> Timbra anche lui (compare nei turni)</label>
         <div><button class="pri" type="submit">Crea amministratore</button></div>
       </form>
+      </div>
       <details style="margin-top:18px"><summary>Importa i dati dalla versione Claude</summary>
         <p class="sub">Scegli il file <b>geeco-dati-da-importare.json</b>. I tuoi dati (nome GRANDONI, scheda e turni) vengono collegati al tuo accesso. Se un dato esiste già viene sovrascritto.</p>
         <input type="file" id="impFile" accept=".json,application/json">
@@ -792,13 +795,14 @@ let admins={},accArm=null,accOpen=null,impData=null;
 function accErr(e){const c=e&&e.code||'';return c==='auth/email-already-in-use'?'Questa email ha già un accesso.':c==='auth/invalid-email'?'Email non valida.':c==='auth/weak-password'?'Password troppo debole: almeno 6 caratteri.':c==='auth/operation-not-allowed'?'In Firebase non è attivo l\'accesso con email e password (vedi LEGGIMI.md).':c==='auth/network-request-failed'?'Nessuna connessione a internet.':'Non sono riuscito a creare l\'accesso, riprova.'}
 function renderAccess(){
   if(!admin||!user)return;
+  $('#admBox').hidden=!user.owner;$('#admOnlyOwner').hidden=!!user.owner;
   const ids=[...new Set([...people(),...Object.keys(admins)])].sort((a,b)=>accName(a).localeCompare(accName(b)));
   $('#accList').innerHTML=ids.map(u=>{
     const em=u===me?user.email:(staff.get(u)?.email||admins[u]?.email||''),a=admins[u],k=esc(u);
     const role=a?.owner?'<span class="tag t-ok">Titolare</span>':a?'<span class="tag t-wait">Amministratore</span>':'<span class="tag t-n">Operatore</span>';
     const acts=[];
     if(!em&&u!==me)acts.push(`<button class="sm pri" data-accnew="${k}">Crea accesso</button>`);
-    if(em&&u!==me&&!a?.owner)acts.push(`<button class="sm${accArm===u?' danger':''}" data-accadm="${k}">${accArm===u?(a?'Conferma: togli':'Conferma: rendi amministratore'):(a?'Togli amministratore':'Rendi amministratore')}</button>`);
+    if(user.owner&&em&&u!==me&&!a?.owner)acts.push(`<button class="sm${accArm===u?' danger':''}" data-accadm="${k}">${accArm===u?(a?'Conferma: togli':'Conferma: rendi amministratore'):(a?'Togli amministratore':'Rendi amministratore')}</button>`);
     if(em&&u!==me)acts.push(`<button class="sm" data-accrst="${k}">Email per nuova password</button>`);
     const form=accOpen===u?`<div class="accnew"><label>Email di ${esc(accName(u))}<input type="email" data-accem autocomplete="off"></label><label>Password iniziale<input type="text" data-accpw autocomplete="new-password" placeholder="Almeno 6 caratteri"></label><div><button class="sm pri" data-accgo="${k}">Crea</button> <button class="sm" data-accx>Annulla</button></div></div>`:'';
     return `<div class="row"><div class="grow"><b>${esc(accName(u))}</b>${u===me?' <small>(tu)</small>':''}<small>${em?esc(em):'Nessun accesso: lo timbri tu'}${!staff.has(u)?' · non è un dipendente':''}</small></div>${role}${acts.join(' ')}</div>${form}`;
