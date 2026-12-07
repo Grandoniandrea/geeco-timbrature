@@ -1,0 +1,55 @@
+rules_version = '2';
+// Regole di sicurezza di Geeco Timbrature.
+// - Titolare: chi entra per primo (documento meta/owner, creato una volta sola).
+// - Amministratori: documenti in admins/<uid>. Vedono e modificano tutto.
+// - Operatori: documenti in staff/<uid>. Vedono turni e cantieri, ma solo le proprie timbrature, richieste e scheda.
+// - Chi ha un account ma non è né amministratore né operatore non vede niente.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function isOwner() {
+      return signed() && exists(/databases/$(database)/documents/meta/owner) && get(/databases/$(database)/documents/meta/owner).data.uid == request.auth.uid;
+    }
+    function isAdmin() {
+      return signed() && (exists(/databases/$(database)/documents/admins/$(request.auth.uid)) || isOwner());
+    }
+    function isStaff() {
+      return signed() && (isAdmin() || exists(/databases/$(database)/documents/staff/$(request.auth.uid)));
+    }
+    function self(u) { return signed() && request.auth.uid == u; }
+
+    match /meta/owner {
+      allow read: if signed();
+      allow create: if signed() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+    match /admins/{u} {
+      allow read: if isStaff() || self(u);
+      allow create, update: if isAdmin();
+      // Il titolare non si può togliere.
+      allow delete: if isAdmin() && !(exists(/databases/$(database)/documents/meta/owner) && get(/databases/$(database)/documents/meta/owner).data.uid == u);
+    }
+    match /staff/{u} {
+      allow read: if isStaff() || self(u);
+      allow write: if isAdmin();
+    }
+    match /config/{d} {
+      allow read: if isStaff();
+      allow write: if isAdmin();
+    }
+    match /decisions/{d} {
+      allow read: if isStaff();
+      allow write: if isAdmin();
+    }
+    match /punches/{u}/m/{month} {
+      allow read, write: if isAdmin() || (self(u) && isStaff());
+    }
+    match /requests/{u} {
+      allow read, write: if isAdmin() || (self(u) && isStaff());
+    }
+    match /hr/{u} {
+      allow read: if isAdmin() || self(u);
+      allow write: if isAdmin();
+    }
+  }
+}
