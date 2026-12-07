@@ -85,6 +85,14 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .list{display:grid;gap:0}
 .row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
 .row:last-child{border:0}
+#geoAlert{position:fixed;left:12px;right:12px;top:12px;z-index:50;background:var(--bad);color:#fff;border-radius:12px;padding:12px 14px;box-shadow:0 8px 24px #0006;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+#geoAlert[hidden]{display:none}
+#geoAlert b{flex:1 1 14em}
+#geoAlert a,#geoAlert button{color:#fff;border:1px solid #fff9;background:transparent;border-radius:8px;padding:6px 12px;font-weight:600;text-decoration:none;min-height:0}
+.sedebox{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:14px}
+.sedebox .tools{flex-wrap:wrap}
+.geoedit{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:0 0 12px}
+.geoedit input{width:auto;flex:1 1 14em}
 .row .grow{flex:1 1 9em}
 .row small{color:var(--mute);display:block}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px;margin-bottom:20px}
@@ -226,6 +234,7 @@ nav a{white-space:nowrap}
         </div>
         <button class="stamp" id="stamp" disabled>Timbra entrata</button>
         <div class="toast" id="toast" role="status"></div>
+        <p class="sub" id="geoNote" hidden style="font-size:13px;margin-top:8px">Quando timbri, l'app registra la tua posizione e la confronta con la sede o con il cantiere del turno.</p>
       </div>
       <div class="stack-g">
         <div class="card"><h2>Timbrature di oggi</h2><div id="todayList"></div></div>
@@ -267,6 +276,7 @@ nav a{white-space:nowrap}
     <div class="card" style="margin-top:16px"><div class="scroll"><table id="shifts"></table></div><div class="legend" id="legend"></div></div>
   </section>
 
+  <div id="geoAlert" role="alert" hidden></div>
   <section id="v-admin" hidden>
     <h1>Situazione di oggi</h1>
     <p class="sub">Presenze in tempo reale, anomalie, approvazioni e riepilogo per le buste paga.</p>
@@ -310,6 +320,16 @@ nav a{white-space:nowrap}
     <div class="grid2 rev" style="margin-top:20px">
       <div class="card">
         <h2>Cantieri</h2>
+        <div class="sedebox">
+          <h3 style="margin:0 0 4px;font-size:16px">Posizione della sede</h3>
+          <p class="sub" id="sedeTxt" style="margin-bottom:8px"></p>
+          <div class="tools">
+            <button type="button" class="sm" id="sedeHere">Usa la mia posizione adesso</button>
+            <input id="sedeCoord" placeholder="Oppure incolla le coordinate da Google Maps" aria-label="Coordinate della sede" style="width:auto;flex:1 1 14em">
+            <button type="button" class="sm" id="sedeSave">Salva</button>
+          </div>
+          <div class="tools" style="margin-top:8px"><button type="button" class="sm" id="notifOn" hidden>Attiva le notifiche su questo dispositivo</button><label for="geoR">Distanza ammessa</label><select id="geoR" style="width:auto"><option value="100">100 m</option><option value="200">200 m</option><option value="300">300 m</option><option value="500">500 m</option><option value="1000">1 km</option></select></div>
+        </div>
         <form class="f" id="sf">
           <label>Nome<input id="s-name" required maxlength="40" placeholder="Es. Residenza Via Verdi"></label>
           <label>Indirizzo<input id="s-addr" maxlength="80" placeholder="Facoltativo"></label>
@@ -548,6 +568,7 @@ function renderTimbra(){
     sel.value=cfg.sites?.[want]&&!cfg.sites[want].archived?want:'';
     sel.disabled=info.inside;
   }
+  $('#geoNote').hidden=!geoOn();
   const st=$('#st'),b=$('#stamp');
   st.className='state '+(info.inside?'in':'out');st.textContent=info.inside?`In servizio dalle ${hm(info.open)}${info.oSite&&siteName(info.oSite)?' · '+siteName(info.oSite):''}`:'Fuori servizio';
   b.textContent=info.inside?'Timbra uscita':'Timbra entrata';b.classList.toggle('out',info.inside);
@@ -682,6 +703,20 @@ function siteHours(days){
   people().forEach(u=>(days||weekDays()).forEach(d=>{if(d>now)return;dayInfo(u,ymd(d)).segs.forEach(g=>{const k=siteName(g[3])?g[3]:'';(t[k]??={m:0,p:new Set()});t[k].m+=(g[1]-g[0])/6e4;t[k].p.add(u)})}));
   return Object.entries(t).sort((a,b)=>b[1].m-a[1].m);
 }
+// Avviso in alto quando qualcuno timbra fuori posto (vale oggi, finché non premi "Ho visto").
+var geoSeen=new Set((()=>{try{return JSON.parse(localStorage.getItem('geeco_geo_seen')||'[]')}catch(e){return[]}})()),geoNotified=new Set();
+function geoAlertCheck(anom){
+  const today=ymd(new Date()),fresh=anom.filter(a=>a.far&&a.k===today&&!geoSeen.has(a.u+'~'+a.t));
+  const box=$('#geoAlert');
+  if(!fresh.length){box.hidden=true;return}
+  const a=fresh[0],more=fresh.length-1;
+  box.innerHTML=`<b>⚠ ${esc(nm(a.u))}: ${esc(a.t)}${more?` (e altri ${more})`:''}</b>${a.geo?`<a href="${mapUrl(a.geo)}" target="_blank" rel="noopener">Mappa</a>`:''}<button type="button" data-geook="${esc(a.u+'~'+a.t)}">Ho visto</button>`;
+  box.hidden=false;
+  const key=a.u+'~'+a.t;
+  if(!geoNotified.has(key)){geoNotified.add(key);try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}
+    try{if(window.Notification&&Notification.permission==='granted')new Notification('Timbratura fuori posto',{body:`${nm(a.u)}: ${a.t}`,icon:'icon-192.png'})}catch(e){}}
+}
+$('#geoAlert').addEventListener('click',ev=>{const k=ev.target.dataset.geook;if(!k)return;geoSeen.add(k);try{localStorage.setItem('geeco_geo_seen',JSON.stringify([...geoSeen].slice(-300)))}catch(e){}renderAll()});
 function renderAdmin(){
   if(!admin)return;
   const day=ymd(new Date()),now=new Date(),ps=people();
@@ -690,6 +725,7 @@ function renderAdmin(){
   const anom=[];
   ps.forEach(u=>weekDays().forEach(d=>{const k=ymd(d);if(d>now&&k!==day)return;const i=dayInfo(u,k),lv=onLeave(u,k),sh=dayShift(u,k);
     if(i.missing)anom.push({u,k,t:'Manca timbratura di uscita',fix:1});
+    i.ps.forEach(p=>{if(p.far||p.nogeo)anom.push({u,k,t:`${p.type==='in'?'Entrata':'Uscita'} delle ${hm(p.ts)} ${geoTxt(p)}`,geo:p.geo||null,far:1})});
     if(i.ps.length&&i.late>cfg.tol)anom.push({u,k,t:`Entrata in ritardo di ${i.late} min`});
     if(k===day&&!i.ps.length&&!lv&&!sh.off&&now.getHours()*60+now.getMinutes()>toMin(sh.start)+cfg.tol)anom.push({u,k,t:`Non ha timbrato (turno dalle ${sh.start}${siteName(sh.site)?', '+siteName(sh.site):''})`,bad:1});
   }));
@@ -700,7 +736,7 @@ function renderAdmin(){
   renderAbs();
   renderAccess();
   renderEdit();
-  $('#anom').innerHTML=anom.length?anom.map(a=>`<div class="row"><div class="grow">${esc(nm(a.u))}<small>${DOW[parse(a.k).getDay()]} ${parse(a.k).getDate()} · ${esc(a.t)}</small></div><button class="sm" data-edu="${esc(a.u)}" data-edd="${a.k}">Correggi</button>${a.fix?`<input type="time" aria-label="Orario di uscita" style="width:7.5em" data-fu="${esc(a.u)}" data-fd="${a.k}" value="${dayShift(a.u,a.k).end||shift(a.u).end}"><button class="sm pri" data-fixu="${esc(a.u)}" data-fixd="${a.k}">Aggiungi uscita</button>`:`<span class="tag ${a.bad?'t-bad':'t-wait'}">${a.bad?'Assente?':'Ritardo'}</span>`}</div>`).join(''):'<p class="empty">Nessuna anomalia.</p>';
+  $('#anom').innerHTML=anom.length?anom.map(a=>`<div class="row"><div class="grow">${esc(nm(a.u))}<small>${DOW[parse(a.k).getDay()]} ${parse(a.k).getDate()} · ${esc(a.t)}</small></div><button class="sm" data-edu="${esc(a.u)}" data-edd="${a.k}">Correggi</button>${a.far?`${a.geo?`<a class="sm" style="padding:6px 12px;border:1px solid var(--line);border-radius:8px;text-decoration:none;color:inherit" href="${mapUrl(a.geo)}" target="_blank" rel="noopener">Vedi sulla mappa</a>`:''}<span class="tag t-bad">Fuori posto</span>`:a.fix?`<input type="time" aria-label="Orario di uscita" style="width:7.5em" data-fu="${esc(a.u)}" data-fd="${a.k}" value="${dayShift(a.u,a.k).end||shift(a.u).end}"><button class="sm pri" data-fixu="${esc(a.u)}" data-fixd="${a.k}">Aggiungi uscita</button>`:`<span class="tag ${a.bad?'t-bad':'t-wait'}">${a.bad?'Assente?':'Ritardo'}</span>`}</div>`).join(''):'<p class="empty">Nessuna anomalia.</p>';
   $('#pend').innerHTML=pend.length?pend.map(({u,r})=>`<div class="row"><div class="grow"><b>${esc(nm(u))}</b> · ${esc(r.type)}<small>${reqDetail(r)}</small></div><button class="sm pri" data-ok="${esc(u)}~${esc(r.id)}">Approva</button><button class="sm" data-no="${esc(u)}~${esc(r.id)}">Rifiuta</button></div>`).join(''):'<p class="empty">Nessuna richiesta in attesa.</p>';
   $('#tol').value=String(cfg.tol);$('#holH').value=String(+cfg.holH||5);
   const prow=weekRows(perDays());$('#sumT').textContent='Riepilogo ore, '+perLabel();$('#bySiteT').textContent='Ore per cantiere, '+perLabel();$('#per').value=per;
@@ -710,8 +746,12 @@ function renderAdmin(){
   [...staff.keys()].filter(u=>!shift(u).archived).forEach(u=>EXP.forEach(([k,l])=>{const v=hr[u]?.[k];if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return;const days=Math.round((parse(v)-today0)/864e5);if(days<=60)ex.push({u,l,v,days})}));
   ex.sort((a,b)=>a.days-b.days);
   $('#expList').innerHTML=ex.length?ex.map(x=>`<div class="row"><div class="grow">${esc(nm(x.u))}<small>${esc(x.l)} · ${dShort(x.v)} ${x.v.slice(0,4)}</small></div><span class="tag ${x.days<0?'t-bad':'t-wait'}">${x.days<0?'Scaduta':x.days===0?'Scade oggi':`Tra ${x.days} ${x.days===1?'giorno':'giorni'}`}</span><button class="sm" data-hr="${esc(x.u)}">Apri scheda</button></div>`).join(''):'<p class="empty">Nessuna scadenza nei prossimi 60 giorni.</p>';
+  geoAlertCheck(anom);
+  $('#sedeTxt').textContent=okPt(cfg.sede)?`Segnata: ${cfg.sede.lat}, ${cfg.sede.lng}. Chi timbra a più di ${fmtDist(+cfg.geoR||300)} dalla sede e dal cantiere del suo turno fa scattare un avviso.`:'Non ancora segnata. Finché non segni la sede o un cantiere, l\'app non controlla da dove timbrano.';
+  $('#geoR').value=String(+cfg.geoR||300);
+  $('#notifOn').hidden=!(window.Notification&&Notification.permission==='default');
   const sl=siteList();
-  $('#siteList').innerHTML=sl.length?sl.map(([id,s])=>`<div class="row"><span class="dot" style="background:${siteColor(id)}"></span><div class="grow">${esc(s.name)}<small>${esc(s.addr||'')}${s.archived?' · archiviato':''}</small></div><button class="sm" data-sarch="${esc(id)}">${s.archived?'Riattiva':'Chiudi cantiere'}</button></div>`).join(''):'<p class="empty">Nessun cantiere. Aggiungi il primo per assegnarlo nei turni.</p>';
+  $('#siteList').innerHTML=sl.length?sl.map(([id,s])=>`<div class="row"><span class="dot" style="background:${siteColor(id)}"></span><div class="grow">${esc(s.name)}<small>${esc(s.addr||'')}${s.archived?' · archiviato':''}${okPt(s)?' · posizione segnata':' · senza posizione'}</small></div>${okPt(s)?`<a class="sm" style="padding:6px 12px;border:1px solid var(--line);border-radius:8px;text-decoration:none;color:inherit" href="${mapUrl(s)}" target="_blank" rel="noopener">Mappa</a>`:''}<button class="sm" data-sgeo="${esc(id)}">${okPt(s)?'Cambia posizione':'Segna posizione'}</button><button class="sm" data-sarch="${esc(id)}">${s.archived?'Riattiva':'Chiudi cantiere'}</button></div>${geoEdit===id?`<div class="geoedit"><button class="sm pri" data-sghere="${esc(id)}">Usa la mia posizione adesso</button><input data-sgc placeholder="Oppure incolla le coordinate" aria-label="Coordinate di ${esc(s.name)}"><button class="sm" data-sgsave="${esc(id)}">Salva</button>${okPt(s)?`<button class="sm" data-sgdel="${esc(id)}">Togli posizione</button>`:''}<button class="sm" data-sgx>Annulla</button></div>`:''}`).join(''):'<p class="empty">Nessun cantiere. Aggiungi il primo per assegnarlo nei turni.</p>';
   const nowK=ymd(new Date()),yr=new Date().getFullYear(),hs={...national(yr),...national(yr+1)};
   Object.entries(cfg.holidays||{}).forEach(([k,v])=>{if(typeof v==='string'&&v)hs[k]=v});
   const up=Object.entries(hs).filter(([k])=>k>=nowK).sort().slice(0,8);
@@ -769,6 +809,33 @@ function renderAll(){
 }
 function banner(t){$('#banner').textContent=t||'';$('#banner').hidden=!t}
 
+/* posizione (GPS) */
+function okPt(p){return !!p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Math.abs(p.lat)<=90&&Math.abs(p.lng)<=180}
+function distM(a,b){const r=x=>x*Math.PI/180,dLat=r(b.lat-a.lat),dLng=r(b.lng-a.lng);const h=Math.sin(dLat/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dLng/2)**2;return Math.round(2*6371000*Math.asin(Math.min(1,Math.sqrt(h))))}
+function fmtDist(m){return m<1000?`${m} m`:`${(m/1000).toFixed(1).replace('.',',')} km`}
+function geoOn(){return okPt(cfg.sede)||Object.values(cfg.sites||{}).some(x=>x&&x.name&&okPt(x))}
+function parseCoord(t){const m=String(t||'').match(/(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/);if(!m)return null;const p={lat:+(+m[1]).toFixed(5),lng:+(+m[2]).toFixed(5)};return okPt(p)?p:null}
+function getPos(){return new Promise(res=>{
+  if(!navigator.geolocation)return res({err:'Il telefono non dà la posizione'});
+  navigator.geolocation.getCurrentPosition(p=>res({lat:+p.coords.latitude.toFixed(5),lng:+p.coords.longitude.toFixed(5),acc:Math.round(p.coords.accuracy||0)}),
+    e=>res({err:e.code===1?'Posizione negata dal dipendente':'Posizione non trovata'}),{enableHighAccuracy:true,timeout:15000,maximumAge:30000});
+})}
+function placesFor(u,k,extra){
+  const out=[];if(okPt(cfg.sede))out.push({id:'sede',name:'Sede',lat:cfg.sede.lat,lng:cfg.sede.lng});
+  const sh=dayShift(u,k);[extra,sh.site,sh.site2].forEach(id=>{const x=id&&cfg.sites?.[id];if(x&&okPt(x)&&!out.some(o=>o.id===id))out.push({id,name:x.name,lat:x.lat,lng:x.lng})});
+  return out;
+}
+function geoCheck(pos,places){
+  if(pos.err)return{nogeo:pos.err.slice(0,50)};
+  const g={geo:{lat:pos.lat,lng:pos.lng,acc:pos.acc}};if(!places.length)return g;
+  let best=null;places.forEach(p=>{const d=distM(pos,p);if(!best||d<best.d)best={id:p.id,d}});
+  g.place=best.id;g.dist=best.d;if(best.d-Math.min(pos.acc||0,150)>(+cfg.geoR||300))g.far=1;
+  return g;
+}
+function placeName(id){return id==='sede'?'sede':siteName(id)||'cantiere'}
+function mapUrl(g){return `https://www.google.com/maps?q=${g.lat},${g.lng}`}
+function geoTxt(p){return p.nogeo?`posizione non disponibile (${p.nogeo.toLowerCase()})`:p.far?`a ${fmtDist(p.dist)} da ${placeName(p.place)}`:''}
+
 /* scritture */
 let busy=false;
 // Ora vera: nella versione web l'app chiede l'ora ai server, così spostare l'orologio del telefono non cambia la timbratura.
@@ -780,7 +847,10 @@ async function syncClock(){
 }
 async function writePunch(u,p){
   const ym=ymOf(new Date(p.ts));
-  const list=(punches[u]?.[ym]||[]).slice();list.push(p);list.sort((a,b)=>a.ts-b.ts);
+  // Rilegge la lista dal database: se nel frattempo è cambiata, non si perde niente e la regola "solo aggiunta" resta valida.
+  let base=punches[u]?.[ym]||[];try{const d=await db.doc(`punches/${u}/m/${ym}`).get();if(d&&d.exists)base=Array.isArray(d.data()?.list)?d.data().list:[];else if(d)base=[]}catch(e){}
+  const last=base.reduce((m,x)=>Math.max(m,+x.ts||0),0);if(!p.fix&&p.ts<=last&&last-p.ts<5000)p={...p,ts:last+1};
+  const list=base.slice();list.push(p);list.sort((a,b)=>a.ts-b.ts);
   await db.doc(`punches/${u}/m/${ym}`).set({list});
 }
 async function replacePunch(u,oldTs,np){
@@ -935,7 +1005,9 @@ async function stamp(){
   if(!(await syncClock())){$('#toast').textContent='Per timbrare serve internet: controlla la connessione e riprova.';busy=false;renderAll();return}
   const ts=nowMs(),info=dayInfo(me,ymd(new Date(ts))),m=document.querySelector('input[name=m]:checked').value,type=info.inside?'out':'in';
   const site=type==='in'?($('#sitePick').hidden?'':$('#site').value):info.oSite;
-  try{await writePunch(me,{ts,type,m,site});siteTouched=false;$('#toast').textContent=`${type==='in'?'Entrata':'Uscita'} registrata alle ${hm(ts)}${siteName(site)?' · '+siteName(site):''} (${m}).`}
+  let geo={};
+  if(geoOn()){$('#toast').textContent='Cerco la tua posizione…';geo=geoCheck(await getPos(),placesFor(me,ymd(new Date(ts)),site))}
+  try{await writePunch(me,{ts,type,m,site,...geo});siteTouched=false;$('#toast').textContent=`${type==='in'?'Entrata':'Uscita'} registrata alle ${hm(ts)}${siteName(site)?' · '+siteName(site):''} (${m}).`+(geo.far?` Risulti ${geoTxt(geo)}: l'amministratore riceve un avviso.`:geo.nogeo?' Posizione non disponibile: l\'amministratore riceve un avviso. Per timbrare in regola consenti la posizione all\'app.':'')}
   catch(e){if(window.geecoServerTime&&e?.code==='invalid_argument')$('#toast').textContent='Timbratura non accettata: ricarica la pagina e riprova. Se succede ancora avvisa l\'amministratore.';else fail(e,'#toast')}
   busy=false;renderAll();
 }
@@ -962,7 +1034,7 @@ async function start(){
   const cw=await user.can('data.write');
   if(!me){banner('Non riesco a identificarti: accedi con il tuo account per timbrare.');renderAll();return}
   const timer=setTimeout(()=>banner('Il database non risponde ancora: i dati potrebbero non essere aggiornati.'),10000);
-  sub('cfg',db.doc('config/main'),s=>{const d=s.data()||{};const o=v=>v&&typeof v==='object'?v:{};cfg={tol:[5,10,15].includes(d.tol)?d.tol:10,rate:typeof d.rate==='number'?d.rate:0.42,holH:typeof d.holH==='number'&&d.holH>0&&d.holH<=12?d.holH:5,shifts:o(d.shifts),sites:o(d.sites),holidays:o(d.holidays)}});
+  sub('cfg',db.doc('config/main'),s=>{const d=s.data()||{};const o=v=>v&&typeof v==='object'?v:{};cfg={tol:[5,10,15].includes(d.tol)?d.tol:10,rate:typeof d.rate==='number'?d.rate:0.42,holH:typeof d.holH==='number'&&d.holH>0&&d.holH<=12?d.holH:5,shifts:o(d.shifts),sites:o(d.sites),holidays:o(d.holidays),sede:okPt(d.sede)?{lat:d.sede.lat,lng:d.sede.lng}:null,geoR:[100,200,300,500,1000].includes(d.geoR)?d.geoR:300}});
   sub('dec',db.collection('decisions'),s=>{decisions={};s.docs.forEach(x=>decisions[x.id]=x.data())});
   watchPlan(new Date());
   watchPerson(me);
@@ -1180,8 +1252,21 @@ $('#hf').addEventListener('submit',ev=>{
   saveCfg({...cfg,holidays:{...cfg.holidays,[k]:n}},`Festa del ${dShort(k)} aggiunta.`);$('#h-name').value='';
 });
 $('#holList').addEventListener('click',ev=>{const k=ev.target.dataset.hdel;if(!k)return;const x={...cfg.holidays};delete x[k];saveCfg({...cfg,holidays:x},'Festa rimossa.')});
-$('#siteList').addEventListener('click',ev=>{
-  const id=ev.target.dataset.sarch;if(!id||!cfg.sites[id])return;
+var geoEdit=null;
+async function hereOrMsg(){$('#atoast').textContent='Cerco la tua posizione…';const p=await getPos();if(p.err){$('#atoast').textContent=p.err==='Posizione negata dal dipendente'?'Hai negato la posizione: consentila nelle impostazioni del browser, oppure incolla le coordinate.':'Non trovo la posizione: riprova all\'aperto, oppure incolla le coordinate.';return null}if(p.acc>100)$('#atoast').textContent=`Posizione presa con una precisione di ${p.acc} m.`;return{lat:p.lat,lng:p.lng}}
+$('#sedeHere').addEventListener('click',async()=>{const p=await hereOrMsg();if(p)saveCfg({...cfg,sede:p},'Posizione della sede salvata.')});
+$('#sedeSave').addEventListener('click',()=>{const p=parseCoord($('#sedeCoord').value);if(!p){$('#atoast').textContent='Coordinate non valide. In Google Maps tieni premuto sul punto e copia i numeri, es. 43.66201, 10.63215.';return}$('#sedeCoord').value='';saveCfg({...cfg,sede:p},'Posizione della sede salvata.')});
+$('#notifOn').addEventListener('click',async()=>{try{const r=await Notification.requestPermission();$('#atoast').textContent=r==='granted'?'Notifiche attive: con l\'app aperta ricevi un avviso quando qualcuno timbra fuori posto.':'Notifiche non consentite: l\'avviso resta comunque in alto nella pagina.'}catch(e){}renderAll()});
+$('#geoR').addEventListener('change',e=>saveCfg({...cfg,geoR:+e.target.value},'Distanza ammessa aggiornata.'));
+$('#siteList').addEventListener('click',async ev=>{
+  const d=ev.target.dataset;
+  if(d.sgeo){geoEdit=geoEdit===d.sgeo?null:d.sgeo;renderAll();return}
+  if(d.sgx!==undefined){geoEdit=null;renderAll();return}
+  const setPos=(id,p,msg)=>{geoEdit=null;const x={...cfg.sites[id]};if(p){x.lat=p.lat;x.lng=p.lng}else{delete x.lat;delete x.lng}saveCfg({...cfg,sites:{...cfg.sites,[id]:x}},msg)};
+  if(d.sghere&&cfg.sites[d.sghere]){const p=await hereOrMsg();if(p)setPos(d.sghere,p,`Posizione di ${cfg.sites[d.sghere].name} salvata.`);return}
+  if(d.sgsave&&cfg.sites[d.sgsave]){const p=parseCoord(ev.target.closest('.geoedit').querySelector('[data-sgc]').value);if(!p){$('#atoast').textContent='Coordinate non valide. In Google Maps tieni premuto sul punto e copia i numeri, es. 43.66201, 10.63215.';return}setPos(d.sgsave,p,`Posizione di ${cfg.sites[d.sgsave].name} salvata.`);return}
+  if(d.sgdel&&cfg.sites[d.sgdel]){setPos(d.sgdel,null,`Posizione di ${cfg.sites[d.sgdel].name} tolta.`);return}
+  const id=d.sarch;if(!id||!cfg.sites[id])return;
   saveCfg({...cfg,sites:{...cfg.sites,[id]:{...cfg.sites[id],archived:!cfg.sites[id].archived}}},'Cantiere aggiornato.');
 });
 $('#csv').addEventListener('click',async()=>{

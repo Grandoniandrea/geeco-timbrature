@@ -42,15 +42,22 @@ service cloud.firestore {
       allow read: if isStaff();
       allow write: if isAdmin();
     }
-    // Una timbratura del dipendente: entrata o uscita, con l'ora vera (al massimo 2 minuti di differenza dall'ora del server).
+    // Una timbratura del dipendente: entrata o uscita, con l'ora vera (al massimo 2 minuti di differenza dall'ora del server)
+    // e, se c'è, la posizione GPS del momento.
     function okPunch(p) {
-      return p.keys().hasOnly(['ts', 'type', 'm', 'site'])
+      return p.keys().hasOnly(['ts', 'type', 'm', 'site', 'geo', 'place', 'dist', 'far', 'nogeo'])
         && p.type in ['in', 'out']
         && p.ts is int
         && p.ts > request.time.toMillis() - 120000
         && p.ts < request.time.toMillis() + 120000
         && p.m is string && p.m.size() < 40
-        && (!('site' in p) || (p.site is string && p.site.size() < 60));
+        && (!('site' in p) || (p.site is string && p.site.size() < 60))
+        && (!('geo' in p) || (p.geo is map && p.geo.keys().hasOnly(['lat', 'lng', 'acc'])
+              && p.geo.lat is number && p.geo.lng is number && (!('acc' in p.geo) || p.geo.acc is number)))
+        && (!('place' in p) || (p.place is string && p.place.size() < 60))
+        && (!('dist' in p) || p.dist is number)
+        && (!('far' in p) || p.far == 1)
+        && (!('nogeo' in p) || (p.nogeo is string && p.nogeo.size() < 60));
     }
     match /punches/{u}/m/{month} {
       allow read: if isAdmin() || (self(u) && isStaff());
