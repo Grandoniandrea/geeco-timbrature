@@ -8,6 +8,16 @@ const $=s=>document.querySelector(s);
 const conf=window.GEECO_FIREBASE||{};
 const resolveCtx=window.__geecoResolve;
 
+// Ora dei server: legge l'intestazione Date della risposta del sito (non dipende dall'orologio del telefono).
+// Il database poi rifiuta comunque le timbrature con un'ora diversa di oltre 2 minuti da quella vera.
+window.geecoServerTime=async()=>{
+  const t0=Date.now();
+  const r=await fetch(location.pathname+'?ora='+t0,{method:'HEAD',cache:'no-store'});
+  const d=Date.parse(r.headers.get('date')||'');
+  if(!r.ok&&r.status!==304||!d)throw new Error('ora non disponibile');
+  return d+500+(Date.now()-t0)/2;
+};
+
 function loginMsg(t,bad){const m=$('#lgMsg');m.textContent=t||'';m.classList.toggle('bad',!!bad)}
 function showLogin(on){$('#login').hidden=!on;document.body.classList.toggle('locked',on)}
 

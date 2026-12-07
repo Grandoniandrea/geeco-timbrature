@@ -771,6 +771,13 @@ function banner(t){$('#banner').textContent=t||'';$('#banner').hidden=!t}
 
 /* scritture */
 let busy=false;
+// Ora vera: nella versione web l'app chiede l'ora ai server, così spostare l'orologio del telefono non cambia la timbratura.
+let clockOff=0;
+const nowMs=()=>Date.now()+clockOff;
+async function syncClock(){
+  if(typeof window.geecoServerTime!=='function')return true;
+  try{const t=await window.geecoServerTime();clockOff=Math.round(t-Date.now());return true}catch(e){return false}
+}
 async function writePunch(u,p){
   const ym=ymOf(new Date(p.ts));
   const list=(punches[u]?.[ym]||[]).slice();list.push(p);list.sort((a,b)=>a.ts-b.ts);
@@ -925,10 +932,11 @@ function renderEdit(){
 const tsOf=(day,t)=>{const d=parse(day);const[h,m]=t.split(':').map(Number);d.setHours(h,m,0,0);return d.getTime()};
 async function stamp(){
   if(!me||busy)return;busy=true;renderTimbra();
-  const info=dayInfo(me,ymd(new Date())),m=document.querySelector('input[name=m]:checked').value,type=info.inside?'out':'in',ts=Date.now();
+  if(!(await syncClock())){$('#toast').textContent='Per timbrare serve internet: controlla la connessione e riprova.';busy=false;renderAll();return}
+  const ts=nowMs(),info=dayInfo(me,ymd(new Date(ts))),m=document.querySelector('input[name=m]:checked').value,type=info.inside?'out':'in';
   const site=type==='in'?($('#sitePick').hidden?'':$('#site').value):info.oSite;
   try{await writePunch(me,{ts,type,m,site});siteTouched=false;$('#toast').textContent=`${type==='in'?'Entrata':'Uscita'} registrata alle ${hm(ts)}${siteName(site)?' · '+siteName(site):''} (${m}).`}
-  catch(e){fail(e,'#toast')}
+  catch(e){if(window.geecoServerTime&&e?.code==='invalid_argument')$('#toast').textContent='Timbratura non accettata: ricarica la pagina e riprova. Se succede ancora avvisa l\'amministratore.';else fail(e,'#toast')}
   busy=false;renderAll();
 }
 function fail(e,where){
@@ -1005,7 +1013,8 @@ $('#anom').addEventListener('click',async ev=>{
   try{await writePunch(u,{ts:t.getTime(),type:'out',m:'Correzione',fix:1,by:me});$('#atoast').textContent=`Uscita delle ${inp.value} aggiunta per ${nm(u)}.`}catch(e){fail(e,'#atoast')}
 });
 async function stampFor(u,where){
-  const i=dayInfo(u,ymd(new Date())),type=i.inside?'out':'in',ts=Date.now(),site=type==='in'?(dayShift(u,ymd(new Date())).site||''):i.oSite;
+  await syncClock();
+  const ts=nowMs(),i=dayInfo(u,ymd(new Date(ts))),type=i.inside?'out':'in',site=type==='in'?(dayShift(u,ymd(new Date())).site||''):i.oSite;
   try{await writePunch(u,{ts,type,m:'Amministratore',site,fix:1,by:me});$(where).textContent=`${type==='in'?'Entrata':'Uscita'} delle ${hm(ts)} registrata per ${nm(u)}.`}catch(e){fail(e,where)}
 }
 $('#now').addEventListener('click',async ev=>{const u=ev.target.dataset.qs;if(!u)return;ev.target.disabled=true;await stampFor(u,'#atoast')});
